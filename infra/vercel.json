@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "buildCommand": "cd backend && npm install && npm run build",
+  "outputDirectory": "backend/dist",
+  "installCommand": "cd backend && npm install",
+  "framework": null,
+  "regions": ["iad1", "lax1", "ord1"],
+  "env": {
+    "DATABASE_URL": "@worldcup-database-url",
+    "RAPIDAPI_KEY": "@worldcup-rapidapi-key",
+    "ODDS_API_KEY": "@worldcup-odds-api-key",
+    "GOOGLE_PLACES_API_KEY": "@worldcup-google-places-key",
+    "OPENWEATHER_API_KEY": "@worldcup-openweather-key"
+  },
+  "routes": [
+    {
+      "src": "/health",
+      "dest": "/index.js"
+    },
+    {
+      "src": "/(.*)",
+      "dest": "/index.js"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Access-Control-Allow-Origin", "value": "*" },
+        { "key": "Access-Control-Allow-Methods", "value": "GET,POST,PUT,DELETE,OPTIONS" },
+        { "key": "Cache-Control", "value": "s-maxage=10, stale-while-revalidate=59" }
+      ]
+    }
+  ]
+}

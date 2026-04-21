@@ -1,0 +1,334 @@
+// WorldCup Companion 2026 — PostgreSQL schema via Prisma
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ─────────────────────────────────────────
+// TEAMS
+// ─────────────────────────────────────────
+model Team {
+  id             String   @id @default(cuid())
+  fifaId         Int      @unique
+  name           String
+  shortName      String
+  code           String   @unique // "ARG", "BRA", etc.
+  flagUrl        String
+  groupId        String?
+  group          Group?   @relation(fields: [groupId], references: [id])
+  confederation  String   // UEFA, CONMEBOL, etc.
+  fifaRanking    Int?
+  coach          String?
+  homeMatches    Match[]  @relation("HomeTeam")
+  awayMatches    Match[]  @relation("AwayTeam")
+  groupStandings GroupStanding[]
+  favorites      Favorite[]
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@map("teams")
+}
+
+// ─────────────────────────────────────────
+// GROUPS
+// ─────────────────────────────────────────
+model Group {
+  id       String          @id @default(cuid())
+  name     String          @unique // "Group A", "Group B" ...
+  teams    Team[]
+  standings GroupStanding[]
+
+  @@map("groups")
+}
+
+model GroupStanding {
+  id          String @id @default(cuid())
+  groupId     String
+  teamId      String
+  group       Group  @relation(fields: [groupId], references: [id])
+  team        Team   @relation(fields: [teamId], references: [id])
+  played      Int    @default(0)
+  won         Int    @default(0)
+  drawn       Int    @default(0)
+  lost        Int    @default(0)
+  goalsFor    Int    @default(0)
+  goalsAgainst Int   @default(0)
+  goalDiff    Int    @default(0)
+  points      Int    @default(0)
+  position    Int    @default(0)
+  updatedAt   DateTime @updatedAt
+
+  @@unique([groupId, teamId])
+  @@map("group_standings")
+}
+
+// ─────────────────────────────────────────
+// STADIUMS
+// ─────────────────────────────────────────
+model Stadium {
+  id          String   @id @default(cuid())
+  fifaId      Int      @unique
+  name        String
+  city        String
+  country     String   // USA / Canada / Mexico
+  capacity    Int
+  imageUrl    String?
+  mapboxPlaceId String?
+  latitude    Float
+  longitude   Float
+  openedYear  Int?
+  surface     String?  // "Grass", "Hybrid"
+  matches     Match[]
+  createdAt   DateTime @default(now())
+
+  @@map("stadiums")
+}
+
+// ─────────────────────────────────────────
+// MATCHES
+// ─────────────────────────────────────────
+model Match {
+  id           String      @id @default(cuid())
+  apiFootballId Int        @unique
+  round        String      // "Group Stage", "Round of 32", "QF", "SF", "Final"
+  groupId      String?
+  matchday     Int?        // 1-3 for group stage
+  kickoffUtc   DateTime
+  status       MatchStatus @default(SCHEDULED)
+  homeTeamId   String?
+  awayTeamId   String?
+  homeTeam     Team?       @relation("HomeTeam", fields: [homeTeamId], references: [id])
+  awayTeam     Team?       @relation("AwayTeam", fields: [awayTeamId], references: [id])
+  homeScore    Int?
+  awayScore    Int?
+  homePenScore Int?
+  awayPenScore Int?
+  stadiumId    String?
+  stadium      Stadium?    @relation(fields: [stadiumId], references: [id])
+  minute       Int?        // current match minute when live
+  events       MatchEvent[]
+  odds         Odds[]
+  broadcasts   Broadcast[]
+  watchLocations WatchLocation[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+
+  @@index([kickoffUtc])
+  @@index([status])
+  @@map("matches")
+}
+
+enum MatchStatus {
+  SCHEDULED
+  LIVE
+  HALF_TIME
+  EXTRA_TIME
+  PENALTY_SHOOTOUT
+  FINISHED
+  POSTPONED
+  CANCELLED
+}
+
+// ─────────────────────────────────────────
+// MATCH EVENTS
+// ─────────────────────────────────────────
+model MatchEvent {
+  id         String    @id @default(cuid())
+  matchId    String
+  match      Match     @relation(fields: [matchId], references: [id])
+  minute     Int
+  extraMinute Int?
+  type       EventType
+  teamId     String?
+  playerName String?
+  assistName String?
+  detail     String?   // "Normal Goal", "Own Goal", "Penalty", "Yellow Card" etc.
+  createdAt  DateTime  @default(now())
+
+  @@index([matchId])
+  @@map("match_events")
+}
+
+enum EventType {
+  GOAL
+  YELLOW_CARD
+  RED_CARD
+  SUBSTITUTION
+  VAR
+  PENALTY_MISSED
+}
+
+// ─────────────────────────────────────────
+// ODDS
+// ─────────────────────────────────────────
+model Odds {
+  id           String   @id @default(cuid())
+  matchId      String
+  match        Match    @relation(fields: [matchId], references: [id])
+  bookmaker    String   // "DraftKings", "bet365", etc.
+  homeWin      Float
+  draw         Float
+  awayWin      Float
+  homeWinUs    Int?     // American odds: +150, -120
+  drawUs       Int?
+  awayWinUs    Int?
+  fetchedAt    DateTime @default(now())
+
+  @@index([matchId])
+  @@index([fetchedAt])
+  @@map("odds")
+}
+
+// ─────────────────────────────────────────
+// BROADCASTS (TV / STREAMING)
+// ─────────────────────────────────────────
+model Broadcast {
+  id          String   @id @default(cuid())
+  matchId     String
+  match       Match    @relation(fields: [matchId], references: [id])
+  countryCode String   // ISO 3166-1 alpha-2
+  channelName String
+  channelType BroadcastType
+  streamUrl   String?
+  logoUrl     String?
+  isPremium   Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@index([matchId, countryCode])
+  @@map("broadcasts")
+}
+
+enum BroadcastType {
+  FREE_TV
+  CABLE_TV
+  STREAMING
+  RADIO
+}
+
+// ─────────────────────────────────────────
+// VENUES (for Where to Watch)
+// ─────────────────────────────────────────
+model Venue {
+  id               String         @id @default(cuid())
+  googlePlaceId    String         @unique
+  name             String
+  venueType        VenueType
+  address          String
+  city             String
+  latitude         Float
+  longitude        Float
+  rating           Float?
+  reviewCount      Int?
+  phoneNumber      String?
+  websiteUrl       String?
+  openingHours     Json?          // Array of day strings
+  priceLevel       Int?           // 1-4
+  confidenceLevel  ConfidenceLevel @default(NEARBY_OPTION)
+  isFamilyFriendly Boolean        @default(false)
+  hasOutdoorScreen Boolean        @default(false)
+  atmosScore       Int?           // 1-100, curated atmosphere score
+  photoUrl         String?
+  watchLocations   WatchLocation[]
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([latitude, longitude])
+  @@index([city])
+  @@map("venues")
+}
+
+enum VenueType {
+  SPORTS_BAR
+  PUB
+  RESTAURANT
+  FAN_ZONE
+  HOTEL_BAR
+  OFFICIAL_SCREENING
+}
+
+enum ConfidenceLevel {
+  CONFIRMED     // Venue has confirmed they will show this match
+  LIKELY        // Sports bar / pub that typically shows major matches
+  NEARBY_OPTION // General nearby venue that may show it
+}
+
+// ─────────────────────────────────────────
+// WATCH LOCATIONS (Venue ↔ Match linking)
+// ─────────────────────────────────────────
+model WatchLocation {
+  id         String          @id @default(cuid())
+  matchId    String
+  venueId    String
+  match      Match           @relation(fields: [matchId], references: [id])
+  venue      Venue           @relation(fields: [venueId], references: [id])
+  confidence ConfidenceLevel
+  checkIns   Int             @default(0)   // real-time crowd count
+  atmosphere AtmosphereLevel @default(CALM)
+  confirmedAt DateTime?
+  updatedAt  DateTime        @updatedAt
+
+  @@unique([matchId, venueId])
+  @@index([matchId])
+  @@map("watch_locations")
+}
+
+enum AtmosphereLevel {
+  PACKED
+  LIVELY
+  CALM
+}
+
+// ─────────────────────────────────────────
+// USER FAVORITES
+// ─────────────────────────────────────────
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  teamId    String
+  team      Team     @relation(fields: [teamId], references: [id])
+  createdAt DateTime @default(now())
+
+  @@unique([userId, teamId])
+  @@map("favorites")
+}
+
+// ─────────────────────────────────────────
+// PREDICTIONS
+// ─────────────────────────────────────────
+model Prediction {
+  id           String   @id @default(cuid())
+  userId       String
+  matchId      String
+  homeScore    Int
+  awayScore    Int
+  points       Int?     // awarded after match
+  submittedAt  DateTime @default(now())
+
+  @@unique([userId, matchId])
+  @@map("predictions")
+}
+
+// ─────────────────────────────────────────
+// MATCH RADAR CHECK-INS
+// ─────────────────────────────────────────
+model RadarCheckIn {
+  id         String   @id @default(cuid())
+  userId     String?  // nullable for anonymous
+  sessionId  String   // anonymous session
+  matchId    String
+  latitude   Float
+  longitude  Float
+  venueId    String?
+  checkedInAt DateTime @default(now())
+  expiresAt  DateTime  // auto-expire after 3h
+
+  @@index([matchId])
+  @@index([latitude, longitude])
+  @@index([expiresAt])
+  @@map("radar_check_ins")
+}
